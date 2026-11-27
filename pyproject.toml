@@ -14,6 +14,9 @@ dependencies = []
 dev = ["pytest>=8.0"]
 gui = ["pygame>=2.5"]
 rl = ["numpy>=1.24", "torch>=2.1"]
+# AutoTavern's TavernGym engine, pinned to a tested commit. Building it needs a
+# Rust toolchain (https://rustup.rs); see TAVERNGYM.md.
+tavern = ["taverngym @ git+https://github.com/MCG-NJU/AutoTavern@1c2086a997afde46d68c6c5992cab194ddcfce88"]
 
 [tool.setuptools.packages.find]
 include = ["hsbg*"]
