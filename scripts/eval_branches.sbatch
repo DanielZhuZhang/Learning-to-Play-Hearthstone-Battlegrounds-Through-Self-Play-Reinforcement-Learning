@@ -1,18 +1,22 @@
 #!/bin/bash
-# Evaluate Run 2 (the s2 branches, iterations 5000 -> 7000). Submit from the repository root:
-#     sbatch scripts/eval_run2.sbatch
-#     EPISODES=50 sbatch scripts/eval_run2.sbatch      # quicker, noisier
+# Evaluate a set of runs branched from one checkpoint. Submit from the repository root.
 #
-# Step 1, learning curves: for each of the 9 branch runs, scores checkpoints 5025, 5525,
-#   6025, 6525 and 7000 against 7 copies of the starting point (s2 ppo_5000). Also reports
-#   the padding share, i.e. whether the penalty reduced moves and freezes.
-# Step 2, tournament: the 9 ppo_7000 checkpoints plus the starting point, every one
-#   against 7 copies of every other one.
+# Defaults evaluate Run 2 (s2 branches, 5000 -> 7000):
+#     sbatch scripts/eval_branches.sbatch
+# Another set of branches, e.g. from pad001_s1 to iteration 9000:
+#     START=checkpoints/s2pad001_s1/ppo_7000.pt VARIANTS="p1pad001 p1pad002 p1pad003" \
+#       ITERATION=9000 OUT=results/run3 sbatch scripts/eval_branches.sbatch
 #
-# Results go to results/run2/ (CSV files) and logs/hsbg-eval-run2-<jobid>.out.
-# Expect about 2.5 hours on 16 CPUs.
+# Step 1, learning curves: for each run <variant>_s<seed>, scores every 20th checkpoint
+#   (every 500 iterations) and the final one against 7 copies of START, and reports the
+#   padding share (moves and freezes).
+# Step 2, tournament: every run's ppo_<ITERATION>.pt plus START, each against 7 copies
+#   of each other.
+#
+# Results go to $OUT (text + CSV) and logs/hsbg-eval-<jobid>.out.
+# 9 runs + start at 100 games per pairing take about 2.5 hours on 16 CPUs.
 
-#SBATCH --job-name=hsbg-eval-run2
+#SBATCH --job-name=hsbg-eval
 #SBATCH --partition=short
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
@@ -24,13 +28,14 @@
 
 set -euo pipefail
 
-EPISODES="${EPISODES:-100}"            # tournament games per pairing
-CURVE_EPISODES="${CURVE_EPISODES:-50}" # learning-curve games per checkpoint per opponent
 START="${START:-checkpoints/cluster_selfplay_s2/ppo_5000.pt}"
 VARIANTS=(${VARIANTS:-s2base s2pad0003 s2pad001})
 SEEDS=(${SEEDS:-0 1 2})
+ITERATION="${ITERATION:-7000}"
+OUT="${OUT:-results/run2}"
+EPISODES="${EPISODES:-100}"            # tournament games per pairing
+CURVE_EPISODES="${CURVE_EPISODES:-50}" # learning-curve games per checkpoint per opponent
 PYTHON_MODULE="${PYTHON_MODULE:-python/3.13}"
-OUT="results/run2"
 
 cd "${SLURM_SUBMIT_DIR}"
 module load "${PYTHON_MODULE}" 2>/dev/null || true
@@ -43,15 +48,16 @@ mkdir -p "${OUT}"
 CKPTS=("${START}"); NAMES=(start)
 for v in "${VARIANTS[@]}"; do
     for s in "${SEEDS[@]}"; do
-        f="checkpoints/${v}_s${s}/ppo_7000.pt"
+        f="checkpoints/${v}_s${s}/ppo_${ITERATION}.pt"
         [[ -f "${f}" ]] || { echo "error: missing ${f} (has that run finished?)" >&2; exit 1; }
-        CKPTS+=("${f}"); NAMES+=("${v#s2}_s${s}")   # e.g. base_s0, pad001_s2
+        CKPTS+=("${f}"); NAMES+=("${v}_s${s}")
     done
 done
 echo "job=${SLURM_JOB_ID:-local} host=$(hostname) start=$(date -Is)"
+echo "start=${START} variants=${VARIANTS[*]} seeds=${SEEDS[*]} iteration=${ITERATION} out=${OUT}"
 
-echo; echo "===== Step 1: learning curves vs the starting point (${CURVE_EPISODES} games each) ====="
-# One variant at a time, its 3 seeds side by side (5 checkpoints each = 15 processes).
+echo; echo "===== Step 1: learning curves vs START (${CURVE_EPISODES} games each) ====="
+# One variant at a time, its seeds side by side (5 checkpoints each).
 for v in "${VARIANTS[@]}"; do
     for s in "${SEEDS[@]}"; do
         "${PY}" rl/learning_curve.py "checkpoints/${v}_s${s}" --reference "${START}" \
@@ -65,6 +71,6 @@ done
 echo; echo "===== Step 2: tournament (${EPISODES} games per pairing) ====="
 "${PY}" rl/tournament.py "${CKPTS[@]}" --names "${NAMES[@]}" \
     --episodes "${EPISODES}" --workers "${SLURM_CPUS_PER_TASK:-16}" \
-    --csv "${OUT}/tournament_7000.csv" | tee "${OUT}/tournament_7000.txt"
+    --csv "${OUT}/tournament_${ITERATION}.csv" | tee "${OUT}/tournament_${ITERATION}.txt"
 
 echo "end=$(date -Is)"

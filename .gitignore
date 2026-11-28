@@ -37,3 +37,11 @@ checkpoints/**
 
 # SLURM job logs
 logs/
+
+# Evaluation results and local copies of checkpoints (kept private, not pushed)
+results/
+run*/
+tournament_*.csv
+tournament_*.txt
+logs_*.txt
+/*.pt
