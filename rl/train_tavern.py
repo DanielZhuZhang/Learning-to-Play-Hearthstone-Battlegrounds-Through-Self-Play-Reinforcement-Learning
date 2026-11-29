@@ -28,10 +28,9 @@ sys.path.insert(0, str(ROOT))
 from hsbg.checkpoint import save_checkpoint  # noqa: E402
 from hsbg.ppo import PPOConfig, update_ppo  # noqa: E402
 from hsbg.tavern.nets import TavernActor, TavernCritic, TavernNetConfig  # noqa: E402
-from hsbg.tavern.rollout import collect_tavern_rollout, play_batch  # noqa: E402
-
-MOVE_ACTIONS = slice(196, 245)  # "move warband minion i to position j"
-FREEZE_ACTION = 2
+from hsbg.tavern.rollout import (  # noqa: E402
+    FREEZE_ACTION, MOVE_ACTIONS, collect_tavern_rollout, play_batch,
+)
 
 
 def parse_args() -> argparse.Namespace:
@@ -58,6 +57,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--bot-seats", type=int, default=2, help="with --self-play, seats kept as scripted bots")
     p.add_argument("--max-actions-per-turn", type=int, default=64,
                    help="after this many actions in a turn only 'end turn' is allowed (0 = no limit)")
+    p.add_argument("--action-penalty", type=float, default=0.0,
+                   help="reward cost per learner board move or freeze toggle (0 = off)")
     p.add_argument("--eval-every", type=int, default=0, help="evaluate vs 7 scripted bots every N iterations (0 = off)")
     p.add_argument("--eval-games", type=int, default=64)
     p.add_argument("--checkpoint-dir", type=Path, default=ROOT / "checkpoints" / "tavern")
@@ -122,6 +123,8 @@ def main() -> None:
         start = int(state["iteration"])
         print(f"resumed from {args.resume} at iteration {start}")
 
+    if args.action_penalty < 0:
+        raise ValueError("action-penalty must be non-negative.")
     if args.self_play and not 0 <= args.bot_seats <= 6:
         raise ValueError("bot-seats must be in [0, 6] with --self-play.")
     opponent_seats = tuple(range(1, 8 - args.bot_seats)) if args.self_play else ()
@@ -131,6 +134,8 @@ def main() -> None:
     print(f"taverngym: {taverngym.OBS_FLOATS} features, {taverngym.OBS_CARDS} card slots, "
           f"{taverngym.N_CARDS} cards, {taverngym.N_ACTIONS} actions; actor parameters: {n_params:,}")
     print(f"opponents: {'self-play, snapshot seats ' + str(opponent_seats) if opponent_seats else '7 scripted bots'}")
+    if args.action_penalty:
+        print(f"action penalty: {args.action_penalty} per board move or freeze toggle")
     args.checkpoint_dir.mkdir(parents=True, exist_ok=True)
     metadata = {"net_config": net_config.to_dict(), "simulator": "taverngym", "args": {
         k: (str(v) if isinstance(v, Path) else v) for k, v in vars(args).items()}}
@@ -148,6 +153,7 @@ def main() -> None:
             opponent_seats=opponent_seats,
             threads=args.threads,
             max_actions_per_turn=args.max_actions_per_turn or None,
+            padding_penalty=args.action_penalty,
         )
         t1 = time.perf_counter()
         actor.train()

@@ -8,7 +8,7 @@ taverngym = pytest.importorskip("taverngym")
 
 from hsbg.ppo import PPOConfig, update_ppo  # noqa: E402
 from hsbg.tavern.nets import TavernActor, TavernCritic, TavernNetConfig, pack  # noqa: E402
-from hsbg.tavern.rollout import collect_tavern_rollout, play_batch  # noqa: E402
+from hsbg.tavern.rollout import PADDING_ACTIONS, collect_tavern_rollout, play_batch  # noqa: E402
 
 SMALL = dict(embed_dim=4, actor_hidden=(32,), critic_hidden=(32,))
 
@@ -105,3 +105,15 @@ def test_evaluation_without_critic_records_nothing():
     actor, _ = make_nets()
     episodes, _, stats = play_batch(actor, None, n_games=2, seed=3, record=False)
     assert stats.episodes == 2 and all(not e.actions for e in episodes)
+
+
+def test_padding_penalty_charges_only_moves_and_freezes():
+    actor, critic = make_nets()
+    torch.manual_seed(3)
+    plain, _ = collect_tavern_rollout(actor, critic, n_games=2, seed=11)
+    torch.manual_seed(3)
+    charged, _ = collect_tavern_rollout(actor, critic, n_games=2, seed=11, padding_penalty=0.01)
+    assert torch.equal(plain.actions, charged.actions)  # the penalty does not change play
+    padding = torch.from_numpy(PADDING_ACTIONS)[charged.actions]
+    assert padding.any()
+    assert torch.allclose(charged.rewards - plain.rewards, torch.where(padding, -0.01, 0.0))

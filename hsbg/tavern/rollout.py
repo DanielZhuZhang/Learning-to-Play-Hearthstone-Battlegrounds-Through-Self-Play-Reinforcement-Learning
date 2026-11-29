@@ -33,6 +33,12 @@ from hsbg.tavern.nets import TavernActor, TavernCritic, pack
 
 LEARNER_SEAT = 0
 END_TURN = 0  # taverngym action index of "end turn"
+FREEZE_ACTION = 2
+MOVE_ACTIONS = slice(196, 245)  # "move warband minion i to position j"
+# Actions that never change what the player owns: board moves and freeze toggles.
+PADDING_ACTIONS = np.zeros(245, dtype=bool)
+PADDING_ACTIONS[MOVE_ACTIONS] = True
+PADDING_ACTIONS[FREEZE_ACTION] = True
 
 
 @dataclass
@@ -82,8 +88,13 @@ def play_batch(
     max_env_steps: int = 1_000_000,
     record: bool = True,
     max_actions_per_turn: int | None = 64,
+    padding_penalty: float = 0.0,
 ) -> tuple[list[_Episode], list[bool], RolloutStats]:
     """Play one learner episode in each of ``n_games`` new games.
+
+    ``padding_penalty``: reward subtracted for each learner board move or freeze
+    toggle (``PADDING_ACTIONS``). With gamma = 1 these add up over the game, so
+    keep (penalty x padding actions per game) well under one place (2/7).
 
     ``max_actions_per_turn``: after this many actions since the last "end turn",
     the mask of that seat (learner or snapshot) allows only "end turn" when it is
@@ -153,7 +164,7 @@ def play_batch(
                     episode.actions.append(int(act[i]))
                     episode.log_probs.append(float(logp[i]))
                     episode.values.append(float(values[i]) if values is not None else 0.0)
-                    episode.rewards.append(0.0)
+                    episode.rewards.append(-padding_penalty if PADDING_ACTIONS[act[i]] else 0.0)
 
         # Opponent snapshots, batched per snapshot.
         for j, opponent in enumerate(opponents):

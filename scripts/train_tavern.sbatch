@@ -11,6 +11,10 @@
 # Submit from the repository root:
 #     sbatch --array=0-2 scripts/train_tavern.sbatch           # self-play, 3 seeds (default)
 #     SELF_PLAY=0 RUN_NAME=tavern_bots sbatch scripts/train_tavern.sbatch   # vs 7 scripted bots only
+#     ACTION_PENALTY=0 RUN_NAME=tavern_nopen sbatch --array=0-2 scripts/train_tavern.sbatch  # no padding penalty
+#
+# ACTION_PENALTY (default 0.003) is a small reward cost per board move or freeze
+# toggle, so the agent stops filling turns with them. Moves stay allowed.
 #
 # Training only against the scripted bots does not learn from scratch: the
 # untrained agent finishes 8th nearly every game, so the reward never varies.
@@ -42,6 +46,7 @@ BASE_SEED="${BASE_SEED:-7}"
 THREADS="${THREADS:-${SLURM_CPUS_PER_TASK:-1}}"
 TORCH_THREADS="${TORCH_THREADS:-${SLURM_CPUS_PER_TASK:-1}}"
 PYTHON_MODULE="${PYTHON_MODULE:-python/3.13}"
+ACTION_PENALTY="${ACTION_PENALTY:-0.003}"  # cost per board move / freeze toggle; 0 = off
 EXTRA_ARGS="${EXTRA_ARGS:-}"            # e.g. "--entropy-coef 0.003 --actor-lr 1e-4"
 # ---------------------------------------------------------------------------
 
@@ -61,7 +66,8 @@ mkdir -p "${RUN_DIR}"
 
 ARGS=(--checkpoint-dir "${RUN_DIR}" --games "${GAMES}" --seed "${SEED}"
       --threads "${THREADS}" --torch-threads "${TORCH_THREADS}"
-      --save-every "${SAVE_EVERY}" --eval-every "${EVAL_EVERY}")
+      --save-every "${SAVE_EVERY}" --eval-every "${EVAL_EVERY}"
+      --action-penalty "${ACTION_PENALTY}")
 if [[ "${SELF_PLAY}" == "1" ]]; then
     ARGS+=(--self-play --pool-size "${POOL_SIZE}" --bot-seats "${BOT_SEATS}")
 fi
@@ -74,7 +80,7 @@ fi
 REMAINING=$(( TOTAL_ITERATIONS - DONE ))
 
 echo "job=${SLURM_JOB_ID:-local} task=${TASK_ID} host=$(hostname) start=$(date -Is)"
-echo "run_dir=${RUN_DIR} seed=${SEED} self_play=${SELF_PLAY} done=${DONE} target=${TOTAL_ITERATIONS}"
+echo "run_dir=${RUN_DIR} seed=${SEED} self_play=${SELF_PLAY} action_penalty=${ACTION_PENALTY} done=${DONE} target=${TOTAL_ITERATIONS}"
 if (( REMAINING > 0 )); then
     # shellcheck disable=SC2086
     "${PY}" rl/train_tavern.py "${ARGS[@]}" --iterations "${REMAINING}" ${EXTRA_ARGS}
