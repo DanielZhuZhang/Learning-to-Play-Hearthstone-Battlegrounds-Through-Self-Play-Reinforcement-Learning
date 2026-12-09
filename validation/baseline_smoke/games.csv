@@ -1,0 +1,5 @@
+baseline,seed,learner_seat,placement,reward,ppo_decisions,all_actions_checked,illegal_actions,terminated,truncated,turn,opponent_action_counts
+greedy_buyer,900000100,player-1,1,1.0,296,493,0,True,False,15,"{""buy"": 41, ""end_recruit"": 81, ""play"": 41, ""upgrade_tavern"": 34}"
+greedy_buyer,900000101,player-5,1,1.0,232,427,0,True,False,14,"{""buy"": 42, ""end_recruit"": 77, ""play"": 42, ""upgrade_tavern"": 34}"
+tavern_upgrader,900000100,player-1,1,1.0,118,303,0,True,False,13,"{""buy"": 42, ""end_recruit"": 67, ""play"": 42, ""upgrade_tavern"": 34}"
+tavern_upgrader,900000101,player-5,1,1.0,419,618,0,True,False,16,"{""buy"": 42, ""end_recruit"": 80, ""play"": 42, ""upgrade_tavern"": 35}"
