@@ -63,7 +63,7 @@ python rl/train_ppo.py --iterations 100 --save-every 10 --checkpoint-dir checkpo
 python rl/train_ppo.py --self-play --pool-size 5 --random-opponents 2 --iterations 200 --save-every 10 --checkpoint-dir checkpoints/selfplay2
 
 # Continue a run (restores weights, optimizers, iteration count and seed)
-python rl/train_ppo.py --resume checkpoints/selfplay2/ppo_latest.pt --self-play --pool-size 5 --iterations 100 --checkpoint-dir checkpoints/selfplay2
+python rl/train_ppo.py --resume checkpoints/selfplay2/ppo_latest.pt --self-play --pool-size 5 --random-opponents 2 --iterations 100 --checkpoint-dir checkpoints/selfplay2
 ```
 
 | Flag | Default | Meaning |
@@ -84,7 +84,9 @@ python rl/train_ppo.py --resume checkpoints/selfplay2/ppo_latest.pt --self-play 
 | `--workers N` | `1` | Processes that play the rollout games in parallel. See "Parallel workers" below. |
 | `--device cpu\|cuda` | `cpu` | Use `cuda` to train on a GPU. |
 
-**Output.** Each iteration prints one line with `mean_episode_return`, `policy_loss`, `value_loss`, `entropy` and `approx_kl`. Return runs from −1 (last place) to +1 (first place), so a rising `mean_episode_return` means the agent is improving.
+**Output.** Each iteration prints one line with `mean_episode_return`, `policy_loss`, `value_loss`, `entropy` and `approx_kl`. Without action penalties, placement reward runs from −1 (last place) to +1 (first place); penalties can make episode returns lower than −1. Self-play opponents change during training, so a rising training return alone is not evidence of improvement against a fixed benchmark.
+
+**Resume semantics.** `--iterations N` performs N additional iterations after the loaded checkpoint, unlike SLURM's absolute `TOTAL_ITERATIONS`. Resume restores networks, optimizers, the PPO configuration, iteration and next environment seed. It does not restore RNG states or the historical self-play pool. Pass the original self-play, reward, worker and rollout settings explicitly; the checkpoint does not configure all of those CLI flags for you.
 
 **Checkpoints.** Each save writes `ppo_<iteration>.pt` and `ppo_latest.pt`. Saves happen only on multiples of `--save-every`, so make `--iterations` a multiple of it, or the last iterations won't be saved. Git ignores everything in `checkpoints/` except each run's `ppo_latest.pt`, which is committed through Git LFS.
 
@@ -101,7 +103,7 @@ python rl/train_ppo.py --self-play --pool-size 5 --episodes-per-rollout 16 --wor
 
 ### Action-penalty experiments
 
-The only reward is the final placement, so actions that change nothing (shuffling the board, toggling freeze) cost the agent nothing, and it spends most of its decisions on them. `--action-penalty` makes each action cost a little reward so the agent learns to end its turn when it's done. For scale, one place in the final standings is worth 2/7, about 0.29 reward, and the agent makes about 150 padding moves per game.
+Without penalties, reward is based only on final placement. The experiments group moves and freeze toggles as "padding" and test whether penalizing these categories reduces excessive repetition. This category also contains potentially useful board-order and freeze decisions. One place in the final standings is worth 2/7, about 0.29 reward. Action counts depend on the checkpoint and evaluation mode; use the measurements in EXPERIMENTS.md rather than assuming a fixed count.
 
 Each checkpoint stores the penalty it was trained with under `metadata`. The training log's `mean_episode_return` includes the penalty, so compare runs with `rl/learning_curve.py` or `rl/evaluate.py`, which never apply it.
 
@@ -132,14 +134,14 @@ In the row for iteration 2000, `vs_reference` below 4.5 means that penalty beat 
 
 ```powershell
 python rl/evaluate.py checkpoints/selfplay1/ppo_latest.pt --episodes 100
-python rl/evaluate.py checkpoints/run1/ppo_latest.pt --episodes 100 --seed 2000
+python rl/evaluate.py checkpoints/run1/ppo_latest.pt --episodes 100 --seed 900000000
 ```
 
 This plays the agent against 7 random bots and always takes its top-choice move. It prints `mean_reward`, `mean_placement` and `mean_decisions`.
 
-- An agent that plays randomly averages placement **4.5** out of 8.
-- Anything below 4.5 beats random play.
+- **4.5** is the expected average placement for symmetric players with equally treated seats. The current fixed learner seat can introduce bias, so check a matched baseline before interpreting a small departure from 4.5.
 - Use the same `--seed` and `--episodes` when comparing checkpoints, so every checkpoint plays the same games.
+- Choose evaluation seeds disjoint from all training ranges; the default 1000 is not automatically held out. The example's 900000000 range is separate from the documented runs' training ranges.
 
 | Flag | Default | Meaning |
 |---|---|---|
@@ -168,3 +170,14 @@ python -m pytest tests/test_ppo.py -q
 | Resume training | `python rl/train_ppo.py --resume <ckpt> --iterations 100 --checkpoint-dir <dir>` |
 | Evaluate | `python rl/evaluate.py <ckpt> --episodes 100` |
 | Run tests | `python -m pytest -q` |
+
+## 6. Report figures and artifact availability
+
+See [README.md](README.md#quick-local-verification-no-cluster-required) for a one-iteration train/evaluate/resume check and the artifact-location table. For a demo with the provided later model, use `checkpoints/best_9000/ppo_latest.pt` after downloading it through Git LFS.
+
+```bash
+python -m pip install -e ".[report]"
+python scripts/plot_report_figures.py
+```
+
+The figures use the checked-in Run 1 summary CSVs and do not require checkpoints. [report_figures/README.md](report_figures/README.md) documents their source, captions, missing curves and evaluation limitations. Full training reproduction requires intermediate checkpoints and raw results that are not all tracked in Git; a successful model load is not evidence that every reported experiment can be reconstructed from a clone alone.
