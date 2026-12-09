@@ -2,8 +2,6 @@
 
 How to set up the project, play or watch games, train an agent, evaluate it, and run the tests. Run every command from the repository root.
 
-The training, self-play and checkpoint commands need the `ppo-training-selfplay` branch.
-
 ## 1. Setup
 
 You need Python 3.11 or newer.
