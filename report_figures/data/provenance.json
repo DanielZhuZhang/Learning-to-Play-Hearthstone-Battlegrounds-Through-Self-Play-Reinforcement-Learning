@@ -1,0 +1,33 @@
+{
+  "source_file": "EXPERIMENTS.md",
+  "source_commit": "50c17352f5c98db5992196a48c112aadbc275c36",
+  "source_sha256": "f3887567653db1e5d4ab8c2b059c796ca4e89cdc44e3e62c9da83154bce13992",
+  "input_kind": "Rounded summary tables transcribed from EXPERIMENTS.md; not raw evaluation CSVs or per-episode outcomes.",
+  "learning": {
+    "episodes_per_checkpoint": 200,
+    "action_mode": "sampled",
+    "reference": "7 copies of s0 iteration 1000",
+    "missing_seeds": [
+      "s1",
+      "s2"
+    ]
+  },
+  "tournament": {
+    "iterations": 5000,
+    "episodes_per_pairing": 100,
+    "action_mode": "sampled",
+    "learner_seat": "fixed player-1"
+  },
+  "actions": {
+    "seed": "s0",
+    "iteration": 1000,
+    "episodes": 10,
+    "action_mode": "greedy",
+    "note": "Shares are recomputed from rounded mean action counts; move/freeze is a category proxy, not a label of strategic uselessness."
+  },
+  "missing_results": [
+    "Run 2 variant outcomes",
+    "per-checkpoint sampled padding shares",
+    "per-episode outcomes for uncertainty estimation"
+  ]
+}

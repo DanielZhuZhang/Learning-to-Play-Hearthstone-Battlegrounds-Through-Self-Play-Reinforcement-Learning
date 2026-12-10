@@ -25,17 +25,17 @@ Detailed documentation: [METHOD.md](METHOD.md) explains the environment, network
   - A 1,076-number observation.
   - 112 actions, with a mask of the ones that are legal.
   - A placement reward from +1 (1st) to −1 (8th).
-  - An optional small penalty for actions that change nothing (board moves and freeze toggles).
+  - An optional small penalty for board moves and freeze toggles (the project's operational definition of "padding"). These actions can also be strategically useful.
 
 - **PPO with self-play**
   - Actor-critic networks, with the actor masked so it only chooses legal actions.
   - Clipped PPO with Generalized Advantage Estimation, an entropy bonus, gradient clipping and KL early stopping.
   - Opponents drawn from a pool of the agent's recent snapshots, mixed with random bots.
   - Games played in parallel worker processes.
-  - Checkpoints that resume exactly, and runs that can branch from any checkpoint.
+  - Checkpoints that restore model and optimizer state, iteration count and next environment seed, and runs that can branch from a checkpoint. Resuming is not bit-for-bit continuation: RNG states and the historical opponent pool are not saved.
 
 - **Evaluation**
-  - Placement against random bots on seeds never used in training.
+  - Placement against random bots, with configurable evaluation seeds. Choose a range that does not overlap any training run; the CLI defaults alone do not guarantee this.
   - Learning curves: every checkpoint of a run against 7 copies of a fixed reference checkpoint.
   - Round-robin tournaments between checkpoints.
 
@@ -66,6 +66,8 @@ Detailed documentation: [METHOD.md](METHOD.md) explains the environment, network
 - `tests/`: the pytest suite.
 - `checkpoints/`: trained checkpoints, stored with Git LFS. `best_9000/` is the strongest agent (9,000 iterations, from stage 4 below); the others are early runs.
 - `papers/`: background reading (see [papers/README.md](papers/README.md)).
+- `report_figures/`: reproducible Run 1 figures, English captions and explicitly sourced summary CSVs (see [report_figures/README.md](report_figures/README.md)).
+- `scripts/plot_report_figures.py`: regenerates those figures without running training.
 
 ## Getting Started
 
@@ -82,6 +84,7 @@ Python packages, installed in step 4 below:
 | `rl` | numpy, torch | training and evaluation |
 | `gui` | pygame | the desktop client |
 | `dev` | pytest | the tests |
+| `report` | matplotlib | regenerating report figures |
 
 ### Installation
 
@@ -98,7 +101,11 @@ Python packages, installed in step 4 below:
    source .venv/bin/activate        # Windows: .venv\Scripts\activate
    ```
 
-3. Install the CPU build of PyTorch:
+3. Install PyTorch. On macOS, use the normal package index:
+   ```bash
+   python -m pip install torch
+   ```
+   On Linux/Windows when a CPU-only build is desired:
    ```bash
    python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
    ```
@@ -115,6 +122,39 @@ Python packages, installed in step 4 below:
    ```
 
 If a checkpoint fails to load, it is probably a Git LFS pointer rather than the real file; run `git lfs pull`.
+
+### Quick local verification (no cluster required)
+
+These commands run a tiny fresh experiment in a separate directory; they do not reproduce the reported training results or overwrite the included models. Run them from the repository root after activating the virtual environment:
+
+```bash
+python rl/train_ppo.py --self-play --pool-size 5 --random-opponents 2 --workers 1 --iterations 1 --episodes-per-rollout 1 --save-every 1 --checkpoint-dir checkpoints/smoke_check
+python rl/evaluate.py checkpoints/smoke_check/ppo_latest.pt --episodes 2 --seed 900000000
+python rl/train_ppo.py --resume checkpoints/smoke_check/ppo_latest.pt --self-play --pool-size 5 --random-opponents 2 --workers 1 --iterations 1 --episodes-per-rollout 1 --save-every 1 --checkpoint-dir checkpoints/smoke_check
+```
+
+The last command should print `iteration=2` and create `ppo_2.pt`. In the Python CLI, `--iterations` means **additional iterations**; in the SLURM script, `TOTAL_ITERATIONS` is the **absolute target**. Keep the same self-play, reward and rollout settings when continuing a run.
+
+For a quick check of the provided trained model (requires its LFS download):
+
+```bash
+python rl/evaluate.py checkpoints/best_9000/ppo_latest.pt --episodes 2 --seed 900000000
+```
+
+Two games are an installation check, not a performance benchmark. For a research comparison, use a prespecified larger evaluation set and record the checkpoint, seed range, opponent, action-selection mode and code commit.
+
+### Where files live
+
+| Artifact | Location | Included in a clone? |
+| --- | --- | --- |
+| Selected model snapshots | `checkpoints/**/ppo_latest.pt` | Yes, after Git LFS download |
+| Intermediate training checkpoints | `checkpoints/<run>/ppo_<iteration>.pt` | No; obtain from the original run or regenerate |
+| Cluster console logs | `logs/` | No; generated by SLURM |
+| Raw branch evaluation CSV/text | `results/run2/`, `results/run3/` | No; generated by the evaluation script |
+| Historical experiment summaries | [EXPERIMENTS.md](EXPERIMENTS.md) | Yes |
+| Figure inputs and exports | [report_figures/](report_figures/) | Yes; inputs are transcribed summaries, not raw episode data |
+
+The full reproduction commands below require historical checkpoint directories that are not all distributed with the repository. `best_9000/ppo_latest.pt` is available for a demo; its presence alone does not supply the missing Run 2/3 evaluation tables. The current `EXPERIMENTS.md` still marks Run 2 results as pending. Do not infer the current cluster job status from that document.
 
 ### Play or watch
 
@@ -153,12 +193,12 @@ The results were produced on a SLURM cluster, with one 8-CPU job per training ru
    Score each run's learning curve against seed 0's iteration-1,000 checkpoint. Repeat for each seed `_s0` to `_s4`:
    ```bash
    python rl/learning_curve.py checkpoints/cluster_selfplay_s3 --reference checkpoints/cluster_selfplay_s0/ppo_1000.pt \
-     --every 20 --episodes 200 --workers 16 --csv curve_s3.csv
+     --every 20 --episodes 200 --workers 16 --seed 900000000 --csv curve_s3.csv
    ```
    Then run the tournament of the five final checkpoints:
    ```bash
    python rl/tournament.py checkpoints/cluster_selfplay_s{0,1,2,3,4}/ppo_5000.pt --names s0 s1 s2 s3 s4 \
-     --episodes 100 --workers 16 --csv tournament_5000.csv
+     --episodes 100 --workers 16 --seed 900000000 --csv tournament_5000.csv
    ```
 
 3. **Action-penalty branches from the tournament winner** (seed 2), 5,000 → 7,000 iterations, 3 seeds each. Train the three variants:
@@ -191,10 +231,21 @@ The results were produced on a SLURM cluster, with one 8-CPU job per training ru
    ```
 
 **Reading the results:**
-- Placement runs from 1 (always first) to 8 (always last). 4.5 is an even match.
+- Placement runs from 1 (always first) to 8 (always last). 4.5 is the symmetry reference for evenly treated seats, not a guarantee for the fixed learner seat used in these scripts.
 - In a tournament matrix, row *i*, column *j* is checkpoint *i*'s placement against 7 copies of checkpoint *j*.
 - `padding` is the share of the agent's decisions that are board moves or freeze toggles.
-- With *n* games, differences under about 4.6/√*n* places are noise.
+- The scripts' printed `4.6/sqrt(n)` values are rough heuristics, not confidence intervals computed from the observed outcomes. Summary tables alone cannot establish statistical significance. Seat effects and shared evaluation games also matter.
+
+The explicit `900000000` seed above is a suggested held-out range for new evaluations of the documented runs; it is not a claim about the seeds used for the historical tables. Check it against your actual training seed ranges. `scripts/eval_branches.sbatch` currently uses the learning-curve and tournament CLI defaults (5000 and 7000), which can overlap the original s0 training range; update that evaluation setup before calling new results held-out.
+
+### Regenerate the report figures
+
+```bash
+python -m pip install -e ".[report]"
+python scripts/plot_report_figures.py
+```
+
+This writes PNG and PDF files under `report_figures/`, using the committed summary CSVs. See [the captions and provenance](report_figures/README.md) before using the figures in the report. It does not train or evaluate an agent. Missing s1/s2 curves and Run 2 results remain explicitly incomplete.
 
 ## Baseline evaluation smoke check
 
