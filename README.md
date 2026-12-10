@@ -196,6 +196,12 @@ The results were produced on a SLURM cluster, with one 8-CPU job per training ru
 - `padding` is the share of the agent's decisions that are board moves or freeze toggles.
 - With *n* games, differences under about 4.6/√*n* places are noise.
 
+## Baseline evaluation smoke check
+
+For a four-game CPU check of scripted opponents, legal actions and result logging,
+see the [smoke-check instructions and sample results](validation/baseline_smoke/README.md).
+This checks the evaluation pipeline; it is not a full stronger-baseline benchmark.
+
 ## Acknowledgments
 
 This project uses the following libraries and resources:

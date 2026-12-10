@@ -1,0 +1,27 @@
+{
+  "purpose": "Smoke check only; not a statistically meaningful benchmark",
+  "checkpoint": "provided_best_9000.pt",
+  "checkpoint_sha256": "f8ac562017c663625157eba99729e077b7b379c42ab14fefcb07127d22398f74",
+  "checkpoint_iteration": 9000,
+  "script_sha256": "169363b3e61b7ef3b904a19f5daa030589090865e9f815e911c4f82bb302bcfe",
+  "policy_mode": "greedy",
+  "action_penalty": 0,
+  "device": "cpu",
+  "games": 4,
+  "environment_seeds": [
+    900000100,
+    900000101
+  ],
+  "learner_seats": [
+    "player-1",
+    "player-5"
+  ],
+  "created_at_utc": "2026-12-09T21:33:57.171932+00:00",
+  "python_version": "3.12.14",
+  "torch_version": "2.15.0",
+  "numpy_version": "2.5.5",
+  "checkout_head": "50c17352f5c98db5992196a48c112aadbc275c36",
+  "elapsed_seconds": 0.32925212499685585,
+  "all_checks_passed": true,
+  "limitations": "Simple rules; no replacement or synergy optimization. Two seats only; learner always acts first in this environment. No model training or weight updates."
+}
